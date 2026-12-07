@@ -328,9 +328,7 @@ function loop(now){
         brow: lerp(best.brow, f.brow, 0.5), up: lerp(best.up, f.up, 0.5), smile: lerp(best.smile, f.smile, 0.5) };
     });
     tracks.length = 0; tracks.push(...next);
-    for (const f of tracks) drawAmmo(f, t, false);
     for (const f of tracks) drawCube(f, t);
-    for (const f of tracks) drawAmmo(f, t, true);
     drawFrame();
     $("hint").classList.toggle("hidden", tracks.length > 0 || !landmarker);
   }
