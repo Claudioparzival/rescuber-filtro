@@ -152,7 +152,10 @@ async function loadModel(){
 
 async function openCamera(){
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:facing, width:{ideal:1280}, height:{ideal:720} } });
+  const video_c = { facingMode:facing, width:{ideal:1280}, height:{ideal:720} };
+  // pedir micrófono para que los videos tengan sonido; si lo niegan, seguir solo con cámara
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true }, video:video_c }); }
+  catch(e){ stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:video_c }); }
   video.srcObject = stream;
   await video.play();
 }
@@ -349,7 +352,7 @@ $("mPhoto").addEventListener("click", () => !recording && setMode("photo"));
 $("mVideo").addEventListener("click", () => !recording && setMode("video"));
 
 function pickMime(){
-  const opts = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+  const opts = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
   return opts.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
 }
 function updateRing(now){
@@ -369,7 +372,9 @@ $("shutter").addEventListener("click", () => {
   const mime = pickMime();
   if (!mime){ alertBox("Este navegador no puede grabar video. Usa FOTO."); return; }
   chunks = [];
-  recorder = new MediaRecorder(out.captureStream(30), { mimeType: mime, videoBitsPerSecond: 5_000_000 });
+  // video del filtro + audio del micrófono
+  const recStream = new MediaStream([...out.captureStream(30).getVideoTracks(), ...(stream ? stream.getAudioTracks() : [])]);
+  recorder = new MediaRecorder(recStream, { mimeType: mime, videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000 });
   recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
   recorder.onstop = () => {
     recording = false; $("shutter").classList.remove("rec"); $("ring").setAttribute("stroke-dasharray", "0 100");
@@ -388,7 +393,11 @@ function showResult(blob, isVideo){
   url = URL.createObjectURL(blob);
   $("prevImg").classList.toggle("hidden", isVideo);
   $("prevVid").classList.toggle("hidden", !isVideo);
-  if (isVideo){ $("prevVid").src = url; $("prevVid").play().catch(()=>{}); } else $("prevImg").src = url;
+  if (isVideo){
+    const pv = $("prevVid"); pv.src = url; pv.muted = false;
+    // con sonido; si el navegador no deja, se reproduce en silencio
+    pv.play().catch(() => { pv.muted = true; pv.play().catch(()=>{}); });
+  } else $("prevImg").src = url;
   $("tag").innerHTML = IG_HANDLE ? `Súbelo a tus historias y etiquétanos: <b></b>` : "Súbelo a tus historias de Instagram";
   if (IG_HANDLE) $("tag").querySelector("b").textContent = IG_HANDLE;
   const file = new File([blob], lastName, { type: blob.type });
